@@ -1,0 +1,27 @@
+# Generados por las simulaciones y la síntesis
+*.out
+*.vcd
+*.fst
+*_TB.log
+*_synth.v
+*_synth.json
+*_synth.log
+*_stat.txt
+*_pnr.log
+*_post_syn.log
+synth.log
+*.dot
+cores/i2s/rtl/*.json
+obj_dir/
+build/
+__pycache__/
+
+# Bitstreams e imágenes de la flash (se regeneran con make; también fuera de build/)
+*.bit
+*.bin
+*.svf
+
+# Canciones propias para la flash (pesan y tienen derechos de autor): se sube
+# solo el README de la carpeta
+I2S_sonidos_reproductor/*
+!I2S_sonidos_reproductor/README.md

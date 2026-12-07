@@ -1,0 +1,22 @@
+[*]
+[*] GTKWave Analyzer save file
+[*]
+[dumpfile] "div_i2s_TB.vcd"
+[savefile] "div_i2s_sim.gtkw"
+[timestart] 0
+[size] 1400 800
+[treeopen] div_i2s_TB.
+@200
+-Divisor
+@28
+div_i2s_TB.clk
+@28
+div_i2s_TB.div_en
+@24
+div_i2s_TB.div[15:0]
+@24
+div_i2s_TB.dut.cnt_div[15:0]
+@28
+div_i2s_TB.t_high
+@28
+div_i2s_TB.t_low

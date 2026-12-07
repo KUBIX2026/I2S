@@ -1,0 +1,52 @@
+[*]
+[*] GTKWave Analyzer save file
+[*]
+[dumpfile] "ctrl_i2s_TB.vcd"
+[savefile] "ctrl_i2s_sim.gtkw"
+[timestart] 0
+[size] 1400 800
+[treeopen] ctrl_i2s_TB.
+@200
+-Entradas
+@28
+ctrl_i2s_TB.clk
+@28
+ctrl_i2s_TB.rst
+@28
+ctrl_i2s_TB.en
+@28
+ctrl_i2s_TB.use_env
+@28
+ctrl_i2s_TB.dut.t_high
+@28
+ctrl_i2s_TB.dut.t_low
+@28
+ctrl_i2s_TB.dut.last
+@200
+-Estado
+@22
+ctrl_i2s_TB.dut.state[4:0]
+@200
+-Salidas
+@28
+ctrl_i2s_TB.div_en
+@28
+ctrl_i2s_TB.rst_slot
+@28
+ctrl_i2s_TB.inc_slot
+@28
+ctrl_i2s_TB.load
+@28
+ctrl_i2s_TB.shift
+@28
+ctrl_i2s_TB.pop_req
+@28
+ctrl_i2s_TB.bclk
+@28
+ctrl_i2s_TB.run
+@200
+-Entorno
+@24
+ctrl_i2s_TB.u_div.cnt_div[15:0]
+@24
+ctrl_i2s_TB.slot_env[4:0]
