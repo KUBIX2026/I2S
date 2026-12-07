@@ -1,0 +1,46 @@
+# =============================================================================
+# SOC.lpf: Colorlight 5A-75E (V6.0, V7.1 y V8.x), LFE5U-25F CABGA256
+# Fuentes: q3k/chubby75 (5a-75e/hardware_V6.0.md y hardware_V7.1.md),
+# cleverfox/chubby75 (V8.2) y el SOC.lpf de test_peripherals del curso.
+# =============================================================================
+BLOCK RESETPATHS;
+BLOCK ASYNCPATHS;
+
+LOCATE COMP "clk" SITE "P6";
+IOBUF  PORT "clk" IO_TYPE=LVCMOS33;
+FREQUENCY PORT "clk" 25 MHZ;
+
+LOCATE COMP "LEDS" SITE "T6";                   # LED de la placa (V6/V8)
+IOBUF  PORT "LEDS" IO_TYPE=LVCMOS33;
+
+LOCATE COMP "resetn" SITE "R7";
+IOBUF  PORT "resetn" IO_TYPE=LVCMOS33 PULLMODE=UP;
+
+# UART de depuracion en J1, como en test_peripherals (57600 8N1)
+LOCATE COMP "TXD" SITE "C4";
+IOBUF  PORT "TXD" IO_TYPE=LVCMOS33;
+LOCATE COMP "RXD" SITE "D4";
+IOBUF  PORT "RXD" IO_TYPE=LVCMOS33 PULLMODE=UP;
+
+# I2S hacia el MAX98357A por J16 (pines 1, 3 y 5; GND en el pin 4 o el 16)
+LOCATE COMP "I2S_BCLK[0]"  SITE "G14";          # J16 pin 1, V6.0/V8.x
+LOCATE COMP "I2S_BCLK[1]"  SITE "G13";          # J16 pin 1, V7.1
+LOCATE COMP "I2S_LRCLK[0]" SITE "F12";          # J16 pin 3, V6.0/V8.x
+LOCATE COMP "I2S_LRCLK[1]" SITE "E15";          # J16 pin 3, V7.1
+LOCATE COMP "I2S_DIN[0]"   SITE "F13";          # J16 pin 5, V6.0/V8.x
+LOCATE COMP "I2S_DIN[1]"   SITE "F14";          # J16 pin 5, V7.1
+IOBUF PORT "I2S_BCLK[0]"  IO_TYPE=LVCMOS33 SLEWRATE=SLOW;
+IOBUF PORT "I2S_BCLK[1]"  IO_TYPE=LVCMOS33 SLEWRATE=SLOW;
+IOBUF PORT "I2S_LRCLK[0]" IO_TYPE=LVCMOS33 SLEWRATE=SLOW;
+IOBUF PORT "I2S_LRCLK[1]" IO_TYPE=LVCMOS33 SLEWRATE=SLOW;
+IOBUF PORT "I2S_DIN[0]"   IO_TYPE=LVCMOS33 SLEWRATE=SLOW;
+IOBUF PORT "I2S_DIN[1]"   IO_TYPE=LVCMOS33 SLEWRATE=SLOW;
+
+# Flash SPI de configuracion (W25Q32, igual en todas las revisiones).
+# SCK no se ubica aqui: sale por la primitiva USRMCLK.
+LOCATE COMP "SPI_CS_N" SITE "N8";
+IOBUF  PORT "SPI_CS_N" IO_TYPE=LVCMOS33;
+LOCATE COMP "SPI_MOSI" SITE "T8";
+IOBUF  PORT "SPI_MOSI" IO_TYPE=LVCMOS33;
+LOCATE COMP "SPI_MISO" SITE "T7";
+IOBUF  PORT "SPI_MISO" IO_TYPE=LVCMOS33 PULLMODE=UP;
