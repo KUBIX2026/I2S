@@ -1,0 +1,88 @@
+[*]
+[*] GTKWave Analyzer save file
+[*]
+[dumpfile] "perip_i2s_TB.vcd"
+[savefile] "perip_i2s_sim.gtkw"
+[timestart] 0
+[size] 1400 800
+[treeopen] perip_i2s_TB.
+@200
+-Bus CSR
+@28
+perip_i2s_TB.clk
+@28
+perip_i2s_TB.rst
+@28
+perip_i2s_TB.cs
+@28
+perip_i2s_TB.wr
+@28
+perip_i2s_TB.rd
+@22
+perip_i2s_TB.addr[3:0]
+@22
+perip_i2s_TB.d_in[31:0]
+@22
+perip_i2s_TB.d_out[31:0]
+@200
+-Registros
+@28
+perip_i2s_TB.dut.en
+@24
+perip_i2s_TB.dut.div[15:0]
+@28
+perip_i2s_TB.dut.unf
+@28
+perip_i2s_TB.dut.ovf
+@200
+-FIFO
+@28
+perip_i2s_TB.dut.push_req
+@28
+perip_i2s_TB.dut.pop_req
+@24
+perip_i2s_TB.dut.level[10:0]
+@28
+perip_i2s_TB.dut.empty
+@28
+perip_i2s_TB.dut.full
+@22
+perip_i2s_TB.dut.dout[7:0]
+@22
+perip_i2s_TB.dut.muestra[7:0]
+@200
+-Transmisor
+@22
+perip_i2s_TB.dut.u_ctrl.state[4:0]
+@24
+perip_i2s_TB.dut.u_div.cnt_div[15:0]
+@28
+perip_i2s_TB.dut.t_high
+@28
+perip_i2s_TB.dut.t_low
+@24
+perip_i2s_TB.dut.slot[4:0]
+@28
+perip_i2s_TB.dut.load
+@28
+perip_i2s_TB.dut.shift
+@28
+perip_i2s_TB.dut.run
+@22
+perip_i2s_TB.dut.u_shr.q[31:0]
+@200
+-Salidas I2S
+@28
+perip_i2s_TB.i2s_bclk
+@28
+perip_i2s_TB.i2s_lrclk
+@28
+perip_i2s_TB.i2s_sd
+@200
+-Receptor (MAX98357A)
+@22
+perip_i2s_TB.rx.left[15:0]
+@22
+perip_i2s_TB.rx.right[15:0]
+@24
+perip_i2s_TB.rx.nframes[31:0]

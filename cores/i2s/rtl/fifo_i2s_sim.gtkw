@@ -1,0 +1,36 @@
+[*]
+[*] GTKWave Analyzer save file
+[*]
+[dumpfile] "fifo_i2s_TB.vcd"
+[savefile] "fifo_i2s_sim.gtkw"
+[timestart] 0
+[size] 1400 800
+[treeopen] fifo_i2s_TB.
+@200
+-FIFO
+@28
+fifo_i2s_TB.clk
+@28
+fifo_i2s_TB.rst
+@28
+fifo_i2s_TB.flush
+@28
+fifo_i2s_TB.push_req
+@22
+fifo_i2s_TB.din[7:0]
+@28
+fifo_i2s_TB.pop_req
+@22
+fifo_i2s_TB.dout[7:0]
+@28
+fifo_i2s_TB.empty
+@28
+fifo_i2s_TB.full
+@24
+fifo_i2s_TB.level[10:0]
+@24
+fifo_i2s_TB.dut.wr_ptr[9:0]
+@24
+fifo_i2s_TB.dut.rd_ptr[9:0]
+@24
+fifo_i2s_TB.size[31:0]

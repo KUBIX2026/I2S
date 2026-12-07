@@ -1,0 +1,22 @@
+[*]
+[*] GTKWave Analyzer save file
+[*]
+[dumpfile] "shr_i2s_TB.vcd"
+[savefile] "shr_i2s_sim.gtkw"
+[timestart] 0
+[size] 1400 800
+[treeopen] shr_i2s_TB.
+@200
+-Desplazamiento
+@28
+shr_i2s_TB.clk
+@28
+shr_i2s_TB.load
+@28
+shr_i2s_TB.shift
+@22
+shr_i2s_TB.muestra[7:0]
+@22
+shr_i2s_TB.dut.q[31:0]
+@28
+shr_i2s_TB.q31
