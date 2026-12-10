@@ -1,275 +1,266 @@
-# I2S_TX — Periférico de audio de KUBIX
+  # I2S_TX — Periférico de Audio para KUBIX (`cores/i2s/`)
 
-Equipo I (Electrónica Digital I, UNAL): José Miguel Ramírez Rubiano, Gabriela Gordillo Camacho y Miguel Ángel Pinto.
+**Equipo I — Electrónica Digital I (UNAL):** José Miguel Ramírez Rubiano, Gabriela Gordillo Camacho, Miguel Ángel Pinto.  
+**Repositorio:** `https://github.com/KUBIX2026/I2S`
 
-`perip_i2s` es el periférico de audio de la consola KUBIX. Recibe muestras de 8 bits desde el procesador femtoRV32 por el bus CSR, las guarda en una FIFO y las transmite por I2S a un **MAX98357A**, que hace de DAC y amplificador y mueve el parlante.
-
-### Estado del avance
-
-| Entregable | Estado |
-|---|---|
-| Especificación: función, registros CSR, errores y parámetros | Lista |
-| Diagrama de flujo | listo |
-| Diagramas de bloques y de estados | Listo |
-| RTL, testbenches y driver en C | Pendiente |
-| Placa, `FCIA_FPGA` y región de la flash | Por definir con integración |
+`perip_i2s` es el periférico transmisor de audio I2S de la consola KUBIX. Recibe muestras PCM de 8 bits sin signo desde el procesador **femtoRV32** a través del bus CSR (dirección base `0x470000`), invierte el bit 7 para convertirlas a complemento a 2, las almacena en una FIFO interna y las serializa por protocolo I2S (slot de 16 bits, mono duplicado en L y R) hacia un amplificador/DAC externo **MAX98357A**.
 
 ---
 
-## 1. Protocolo I2S
+## 1. Estado de las pruebas
 
-I2S (*Inter-IC Sound*) es un bus serie síncrono diseñado para transmitir audio digital [1]. Usa tres líneas y, de forma opcional, una cuarta:
-
-| Señal | Función |
-|---|---|
-| **BCLK** (reloj de bit) | Marca cada bit. El transmisor cambia el dato en el flanco de bajada y el receptor lo lee en el de subida. |
-| **LRCLK** (reloj de palabra, WS) | Indica el canal: 0 = izquierdo, 1 = derecho. Su frecuencia es la de muestreo, $F_s$. |
-| **SD** (datos) | Las muestras PCM, MSB primero, en complemento a 2. El MSB sale **un ciclo de BCLK después** del cambio de LRCLK. |
-| **MCLK** (reloj maestro) | Opcional. Muchos conversores lo usan a $256\,F_s$ para su sobremuestreo interno. **El MAX98357A no lo necesita** [2]. |
-
-$$
-f_{BCLK} = F_s \cdot W \cdot N_c
-$$
-
-donde $W$ es el número de ciclos de BCLK por canal (el *slot*) y $N_c = 2$ el número de canales. Como el reloj de bit depende de $F_s$, el audio se reproduce a la velocidad exacta con la que se muestreó.
-
-<p align="center"><img src="docs/i2s.gif" alt="Animación I2S"></p>
+- [ ] Solo simulación.
+- [x] Probado en placa: **Colorlight 5A-75E** (25 MHz).
+- [ ] Probado en la **Tang Primer 25K** (50 MHz).
 
 ---
 
-## 2. Formato del audio
+## 2. Herramientas y versiones necesarias
 
-Para que la FPGA no tenga que interpretar el encabezado WAV, todo el audio de la consola se convierte de antemano a un formato fijo:
+| Herramienta | Uso en el proyecto | Versión recomendada / probada |
+| :--- | :--- | :--- |
+| **OSS CAD Suite** (`iverilog`, `vvp`, `gtkwave`, `yosys`, `nextpnr-ecp5`, `ecppack`) | Simulación RTL/post-síntesis y síntesis para Colorlight 5A-75E | `[COMPLETAR: ej. 2025-XX-XX / yosys 0.4x]` |
+| **Gowin EDA (`gw_sh`)** o **`nextpnr-himbaechel` + `gowin_pack`** | Síntesis y generación de bitstream `.fs` para Tang Primer 25K (`GW5A-LV25MG121NES`) | `[COMPLETAR: ej. Gowin EDA V1.9.10+]` |
+| **`riscv32-unknown-elf-gcc`** (con `newlib`) | Compilación cruzada del driver y programas de prueba en C | `[COMPLETAR: ej. 13.2.0]` |
+| **`openFPGALoader`** | Carga del bitstream en SRAM o Flash (Colorlight y Tang Primer 25K) | `>= 0.10.0` |
+| **Python 3** + **`ffmpeg`** | Conversión de audios `.wav` a `.raw` y generación de imágenes de audio (`tools/`) | Python `>= 3.10`, ffmpeg `>= 6.0` |
+| **GNU Make** | Automatización de simulación, firmware e integración | `>= 4.3` |
 
-| Parámetro | Valor |
-|---|---|
-| Frecuencia de muestreo | 44.1 kHz nominal (real: $FS_{REAL}$, §5.1) |
-| Resolución | 8 bits |
-| Canales | 1 (mono) |
-| Codificación | la de un WAV de 8 bits: sin signo, silencio = 128 (`0x80`) |
-| Encabezado | ninguno: solo las muestras |
+---
 
-En un WAV de 8 bits las muestras no tienen signo, y el silencio vale 128. I2S necesita complemento a 2, así que la conversión es $s = u - 128$, que equivale a **invertir el bit 7**. Esa inversión la hace el periférico. El detalle del formato WAV está en [`docs/formato_wav.md`](docs/formato_wav.md).
+## 3. Estructura de archivos entregados (`cores/i2s/`)
 
-**Conversión** (los archivos de `I2S_sonidos` están en 16 bits y algunos en estéreo):
+### 3.1 Verilog final (`cores/i2s/rtl/`)
+Sin dependencias externas al directorio `cores/i2s/rtl/` (todos los submódulos son Verilog estándar sintetizable):
+
+| Archivo | Rol |
+| :--- | :--- |
+| `perip_i2s.v` | **Módulo principal (top del periférico)** — interfaz CSR + interconexión de submódulos |
+| `fifo_i2s.v` | Memoria FIFO para desacoplar la escritura de la CPU y la transmisión I2S |
+| `ctrl_i2s.v` | Máquina de estados (FSM) de control de transmisión |
+| `div_i2s.v` | Divisor de frecuencia para generar `BCLK` a partir de `FCIA_FPGA` |
+| `slot_i2s.v` | Contador de slots (0–31) y generación de `LRCLK` |
+| `shr_i2s.v` | Registro de desplazamiento para serializar la muestra por `SD` |
+| `*_TB.v`, `i2s_rx_model.v`, `*_sim.gtkw` | Testbenches unitarios/de integración, modelo receptor I2S y vistas de GTKWave |
+| `sim_post_syn/ecp5_cells_post_syn.v` | Celdas para simulación post-síntesis |
+
+### 3.2 Driver en C (`cores/i2s/firmware/`)
+- `i2s.h` / `i2s.c`: Driver de bajo nivel (acceso a registros CSR del periférico).
+- `audio.h` / `audio.c`: Motor de reproducción de audio PCM.
+- `hal_sonido.h` / `hal_sonido.c`: Capa de abstracción (HAL) con las funciones listas para llamar desde el juego.
+- `flash.h` / `flash_spi_ctrl.c`: Interfaz de lectura de pistas de audio desde la Flash SPI.
+- `sonidos_vacio.c`: Tabla vacía de respaldo para pruebas sin Flash.
+
+---
+
+## 4. Interfaz de hardware del periférico (`perip_i2s.v`)
+
+### 4.1 Lista de puertos
+
+| Puerto | Dirección | Ancho (bits) | Pin externo FPGA | Descripción |
+| :--- | :---: | :---: | :---: | :--- |
+| `clk` | `input` | 1 | No (reloj del SoC) | Reloj del sistema (`FCIA_FPGA`) |
+| `rst` / `reset` | `input` | 1 | No (reset del SoC) | `[COMPLETAR: confirmar nombre exacto en perip_i2s.v]` |
+| `d_in` | `input` | 32 | No (bus CPU) | Bus de datos de entrada desde femtoRV32 |
+| `cs` | `input` | 1 | No (bus CPU) | Chip Select del periférico (base `0x470000`) |
+| `addr` | `input` | `[COMPLETAR: ej. 5]` | No (bus CPU) | Dirección interna de registro |
+| `rd` | `input` | 1 | No (bus CPU) | Habilitación de lectura |
+| `wr` | `input` | 1 | No (bus CPU) | Habilitación de escritura |
+| `d_out` | `output` | 32 | No (bus CPU) | Bus de datos de salida hacia femtoRV32 |
+| `bclk` / `i2s_bclk` | `output` | 1 | **Sí (MAX98357A BCLK)** | Reloj de bit I2S ($f_{BCLK} = 32 \cdot F_{S,\text{REAL}}$) |
+| `lrclk` / `i2s_lrclk` | `output` | 1 | **Sí (MAX98357A LRC)** | Reloj de palabra/canal (`0` = L, `1` = R) |
+| `sd` / `i2s_sd` | `output` | 1 | **Sí (MAX98357A DIN)** | Datos serie PCM, MSB primero, complemento a 2 |
+
+> `[COMPLETAR: Verificar nombres exactos y anchos de puertos contra cores/i2s/rtl/perip_i2s.v]`
+
+### 4.2 Mapa de registros CSR (Base: `0x470000`)
+
+| Registro | Offset | Bits | Permisos | Valor tras Reset | Descripción |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| `I2S_DATA` | `0x00` | `[7:0]` | W | `0x00` | Muestra PCM de 8 bits sin signo (silencio = `0x80`). El hardware invierte el bit 7. |
+| `I2S_STATUS` | `0x04` | `[COMPLETAR]` | R | `[COMPLETAR]` | Banderas de estado de la FIFO (`full`, `empty`, etc.). |
+| `I2S_CTRL` *(si aplica)* | `[COMPLETAR]` | `[COMPLETAR]` | R/W | `[COMPLETAR]` | `[COMPLETAR: habilitar/resetear FIFO o eliminar fila si no existe]` |
+
+> `[COMPLETAR: Confirmar offsets exactos, bits de estado y valores de reset según perip_i2s.v y i2s.h]`
+
+### 4.3 Reloj, divisor (`DIV`) y reset
+
+- **Fórmula del divisor entero:**
+  $$\text{DIV} = \text{round}\left(\frac{F_{\text{FPGA}}}{32 \cdot F_S}\right), \qquad F_{S,\text{REAL}} = \frac{F_{\text{FPGA}}}{32 \cdot \text{DIV}}$$
+- **Frecuencia utilizada en las pruebas actuales (Colorlight 5A-75E):** `25 MHz` → `DIV = 18` ($F_{S,\text{REAL}} = 43\,402.8\text{ Hz}$).
+- **Configuración requerida para integración en Tang Primer 25K:** `50 MHz` → **`DIV = 35`** ($F_{S,\text{REAL}} = 44\,642.9\text{ Hz}$).
+- **Polaridad del reset:** `[COMPLETAR: Activo en alto (1) o activo en bajo (0), según perip_i2s.v]`.
+
+### 4.4 Archivo de pines (`.lpf` y plantilla `.cst`)
+
+- **Colorlight 5A-75E (probado):** `integracion/colorlight_5a75e/rtl/SOC.lpf`
+  - Voltaje: `LVCMOS33` (3.3 V), Pull-up: `NONE` (salidas push-pull hacia MAX98357A).
+  - Pines actuales: `[COMPLETAR: copiar líneas LOCATE de BCLK, LRCLK y SD desde integracion/colorlight_5a75e/rtl/SOC.lpf]`.
+- **Tang Primer 25K (por asignar con integración):** crear `SOC.cst` con estándar `LVCMOS33` y `PULL_MODE=NONE` en 3 pines libres de cualquier PMOD (ej. J4/J5/J6):
+
+```tcl
+IO_LOC  "i2s_bclk"  <PIN_BCLK>;
+IO_PORT "i2s_bclk"  IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "i2s_lrclk" <PIN_LRCLK>;
+IO_PORT "i2s_lrclk" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "i2s_sd"    <PIN_SD>;
+IO_PORT "i2s_sd"    IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+```
+
+---
+
+## 5. Orden de compilación y comandos exactos
+
+> **Clonación inicial (desde cualquier directorio):**
+> ```bash
+> git clone [https://github.com/KUBIX2026/I2S.git](https://github.com/KUBIX2026/I2S.git)
+> cd I2S
+> ```
+
+### Paso 1 — Simulaciones del periférico (RTL y post-síntesis)
+**Carpeta de ejecución:** `cores/i2s/rtl/`
 
 ```bash
-ffmpeg -i entrada.wav -ac 1 -ar 43403 -f u8 salida.raw
+cd cores/i2s/rtl
+
+# Simulación comportamental (compila con iverilog, corre vvp y abre GTKWave)
+make sim
+
+# Simulación post-síntesis (sintetiza con Yosys y verifica compuertas)
+make sim_post_syn
 ```
+*Archivos que intervienen:* `perip_i2s.v`, `ctrl_i2s.v`, `div_i2s.v`, `fifo_i2s.v`, `shr_i2s.v`, `slot_i2s.v`, `perip_i2s_TB.v`, `i2s_rx_model.v` y `sim_post_syn/ecp5_cells_post_syn.v`.
 
-**Tamaño.** Después de convertir, el audio ocupa $FS_{REAL} \times 1\ \text{B} \approx 43.4$ kB por segundo:
+### Paso 2 — Preparación de audios (opcional si ya existen en `I2S_Sonidos_8bits/`)
+**Carpeta de ejecución:** `tools/` (o desde `integracion/colorlight_5a75e/` vía Makefile)
 
-| Contenido de `I2S_sonidos` | Duración | Tamaño a 16 bits  | Tamaño a 8 bits mono |
-|---|---|---|---|
-| Efectos (colisiones, disparos, PONG…) | 8.5 s | ≈ 0.75 MB | **≈ 0.37 MB** |
-| Música e intros | 233 s | ≈ 24.3 MB | **≈ 10.1 MB** |
-| Total | 242 s | 25.0 MB | **≈ 10.5 MB** |
+```bash
+cd tools
+python3 mkaudio.py   # Convierte audios a 8 bits sin signo mono a FS_REAL
+python3 mksonidos.py # Genera tabla/imagen de sonidos para Flash/C
+```
+*(Ver `tools/README.md` para argumentos exactos de cada script).*
 
-los audios ya en tamaño de o bits y mono se encuentran en la carpeta `I2S_Sonidos_8bits`, estos se pudieron convertir facilmente al formato deseado con ayuda de inteligencia artificial.
+### Paso 3 — Compilación del Firmware (Driver + Programa de prueba)
+**Carpeta de ejecución:** `firmware/`
 
----
+```bash
+cd firmware
 
-## 3. Especificación del periférico
+# Compilar programa de prueba (ej. i2s_test, audio_test, dds_demo, probar_sonidos, musica)
+make PROG=i2s_test
+```
+*Archivos que intervienen:* `firmware/common/start.S`, `firmware/common/linker.ld`, `firmware/common/uart.c`, `cores/i2s/firmware/*.c`, `firmware/<PROG>/main.c`, `firmware/common/bin2hex.py`.  
+*Salida:* genera `firmware.elf`, `firmware.bin` y `firmware.hex` (imagen de BRAM para el SoC).
 
-### 3.1 Parámetros
+### Paso 4 — Síntesis y generación de bitstream
 
-| Parámetro | Símbolo | Valor |
-|---|---|---|
-| Frecuencia de muestreo | $FS_{REAL}$ | $FCIA\_FPGA / (32 \cdot DIV)$; 43 402.8 Hz con 25 MHz |
-| Resolución | $N$ | 8 bits |
-| Canales | — | mono, la misma muestra en L y R |
-| Ancho de slot | $W$ | 16: la muestra va en los 8 bits altos y el resto se rellena con ceros |
-| Reloj de bit | $f_{BCLK}$ | $2 \cdot 16 \cdot FS_{REAL} = 32 \cdot FS_{REAL}$ |
+#### A) En Colorlight 5A-75E (`.bit` — flujo probado actualmente)
+**Carpeta de ejecución:** `integracion/colorlight_5a75e/`
 
-**Por qué el slot es de 16 bits:** el MAX98357A solo acepta palabras de 16, 24 o 32 bits y BCLK = 32, 48 o 64 × LRCLK [2]. En I2S el MSB tiene posición fija y los bits que sobran se rellenan con ceros [1], así que la muestra de 8 bits se envía como $s \cdot 2^8$, con la misma amplitud.
+```bash
+cd integracion/colorlight_5a75e
 
-<!--### 3.2 Interfaz
+# 1. Sintetizar el SoC completo y generar el bitstream (.bit)
+make bit
 
-Sigue el contrato de puertos del curso [3]. El archivo es `cores/i2s/perip_i2s.v`.
+# 2. Cargar en SRAM volátil
+make prog
 
-| Puerto | Dir. | Ancho | Descripción |
-|---|---|---|---|
-| `clk`, `rst` | entrada | 1 | reloj del SoC (`FCIA_FPGA`) y reset síncrono |
-| `d_in` | entrada | 32 | dato de escritura |
-| `cs`, `rd`, `wr` | entrada | 1 | selección (`0x470000`), lectura y escritura |
-| `addr` | entrada | 4 | offset del registro |
-| `d_out` | salida | 32 | dato de lectura |
-| `i2s_bclk`, `i2s_lrclk`, `i2s_sd` | salida | 1 | hacia los pines BCLK, LRC y DIN del MAX98357A |
+# 3. (Opcional) Grabar bitstream y audios en la Flash SPI
+make flash
+make audio
+```
+*Herramientas internas:* `yosys` (`synth_ecp5`) → `nextpnr-ecp5` → `ecppack` → `openFPGALoader`.
 
-Conexión del MAX98357A: los pines GAIN y SD se dejan sin conectar (9 dB y salida (L+R)/2), y Vin va a 5 V externos con GND común a la FPGA [2].
+#### B) En Tang Primer 25K (`.fs` — flujo para integración)
+**Carpeta de ejecución:** carpeta del SoC de integración de la Tang Primer 25K (con `DIV = 35` en `perip_i2s.v` y los pines definidos en `SOC.cst`).
 
-### 3.3 Registros (CSR)
+- **Opción 1 — Con Gowin EDA (`gw_sh`):**
+  ```bash
+  # Sintetiza, hace place & route y genera impl/pnr/SOC.fs
+  gw_sh build_tang25k.tcl
+  ```
+- **Opción 2 — Con herramientas abiertas (Yosys + `nextpnr-himbaechel` + `gowin_pack`):**
+  ```bash
+  # 1. Síntesis
+  yosys -p "read_verilog SOC.v cores/i2s/rtl/*.v <otros_cores>; synth_gowin -top SOC -json build/SOC.json"
 
-Base: `0x0047_0000`. Solo se admiten accesos de 32 bits.
+  # 2. Place & Route
+  nextpnr-himbaechel --json build/SOC.json --write build/SOC_pnr.json \
+    --device GW5A-LV25MG121NES --vopt family=GW5A-25A --vopt cst=SOC.cst
 
-| Dirección | Registro | Acceso | Bits |
-|---|---|---|---|
-| `0x0047_0000` | `CONTROL` | R/W | `[0]` **EN**: transmitir. `[1]` **FLUSH**: vaciar la FIFO. `[2]` **CLR_ERR**: borrar las banderas de error |
-| `0x0047_0004` | `STATUS` | R | `[10:0]` **LEVEL**: muestras en la FIFO (0–1024). `[16]` **EMPTY**. `[17]` **FULL**. `[18]` **UNDERFLOW**. `[19]` **OVERFLOW**. `[20]` **RUN** |
-| `0x0047_0008` | `DATA` | W | `[7:0]` **SAMPLE** en formato WAV de 8 bits; `[31:8]` se ignoran |
-| `0x0047_000C` | `CLKDIV` | R/W | `[15:0]` **DIV**: ciclos de `clk` por periodo de BCLK |
+  # 3. Generación del bitstream (.fs)
+  gowin_pack -d GW5A-25A -o build/SOC.fs build/SOC_pnr.json
+  ```
 
-Después de `rst`: EN = 0, FIFO vacía, banderas en 0, DIV = `DIV_RESET` y las salidas I2S en 0.
+### Paso 5 — Carga en la Tang Primer 25K
+**Carpeta de ejecución:** carpeta donde se generó `SOC.fs`
 
-### 3.4 Errores
+```bash
+# Carga en SRAM (volátil, rápida para pruebas)
+openFPGALoader -b tangprimer25k build/SOC.fs
 
-| Condición | Comportamiento |
-|---|---|
-| FIFO vacía al cargar una trama | se transmite silencio y UNDERFLOW = 1 |
-| Escritura en `DATA` con la FIFO llena | la muestra se descarta y OVERFLOW = 1 |
-| Escritura en `CLKDIV` con RUN = 1, o con DIV < 4 | se ignora |
-| EN = 0 a mitad de una trama | la trama termina y luego se detienen BCLK y LRCLK |
-
-Las banderas quedan en 1 hasta que se escribe `CLR_ERR`.
-
-### 3.5 Restricciones
-
-1. Hay un solo dominio de reloj: BCLK es una señal registrada y ningún flip-flop la usa como reloj.
-2. $DIV \ge 4$, para que cada semiperiodo de BCLK dure al menos 2 ciclos de `clk`.
-3. $FS_{REAL}$ debe estar entre 30.4 y 50.4 kHz, el rango que acepta el MAX98357A [2].
-4. El firmware debe recargar la FIFO al menos a $FS_{REAL}/1024 \approx 42$ Hz (§5.2).
-
----
-
-### 3.6 Criterios de aceptación
-
-| ID | Prueba | Criterio de aprobación |
-|---|---|---|
-| A1 | Reset | `CONTROL` = 0; `STATUS`: EMPTY = 1; `CLKDIV` = `DIV_RESET` |
-| A2 | Escribir 0x80, 0xFF, 0x00 y 0x7F con EN = 1 (simulación) | El receptor del testbench obtiene 0, +127, −128 y −1, en L y en R, en ese orden |
-| A3 | Temporización de la trama | Periodo de LRCLK = 32·DIV ciclos de `clk`; 32 flancos de subida de BCLK por trama; MSB 1 BCLK después del cambio de LRCLK |
-| A4 | 1025 escrituras con EN = 0 | LEVEL = 1024, FULL = 1, OVERFLOW = 1 |
-| A5 | EN = 1 con la FIFO vacía | SD = 0 y UNDERFLOW = 1; `CLR_ERR` la borra |
-| A6 | EN = 0 a mitad de una trama | La trama termina; luego BCLK = LRCLK = SD = 0 y RUN = 0 |
-| A7 | En la FPGA | $f_{LRCLK} = FS_{REAL}$ ± 100 ppm (osciloscopio); tono audible sin chasquidos | -->
-
-## 4. Arquitectura
-
-<!--### 4.1 Partición hardware–software
-
-| Hardware (`perip_i2s`) | Software (driver en C) |
-|---|---|
-| Generar BCLK y LRCLK a partir de `clk` | Escoger `DIV` |
-| Guardar hasta 1024 muestras en la FIFO | Leer el audio de la flash |
-| Invertir el bit 7 y serializar MSB primero, en L y R | Mezclar música y efectos |
-| Detectar underflow y overflow | Revisar `STATUS` y recargar la FIFO una vez por cuadro |
-
-| Parámetro | Valor | Fórmula |
-|---|---|---|
-| `FCIA_FPGA` | por definir | — |
-| `FS` | 44 100 | — |
-| `PROF_FIFO` | 1024 | — |
-| `DIV_RESET` | 18 con 25 MHz | `(FCIA_FPGA + 16*FS) / (32*FS)` |
-
-En `DIV_RESET`, el 16 es la mitad de 32 y sirve para redondear la división entera. No se refiere al número de bits.-->
-
-### 4.1 Trama I2S
-
-| `slot` | 0 – 7 | 8 – 14 | 15 | 16 – 23 | 24 – 30 | 31 |
-|---|---|---|---|---|---|---|
-| SD | s[7] … s[0] (L) | 0 | 0 | s[7] … s[0] (R) | 0 | 0 |
-| LRCLK | 0 | 0 | **1** | 1 | 1 | **0** |
-
-LRCLK cambia un slot antes del MSB de cada canal. El transmisor se detiene solo al final de una trama: el MAX98357A entra en reposo cuando BCLK se detiene, pero no admite que LRCLK se quite mientras BCLK sigue activo [2].
-
-<!--### 4.3 Decisiones
-
-| Decisión | Elegida | Descartada |
-|---|---|---|
-| Fuente de las muestras | La CPU llena una FIFO por CSR | Que el I2S lea la flash directamente: la flash es del grupo D y habría dos maestros en el bus |
-| Búfer | FIFO de 1024 muestras | Un solo registro: la CPU tendría que escribir cada 23 µs |
-| Reloj | Divisor entero, con el audio convertido a $FS_{REAL}$ | Divisor fraccional (NCO): añade jitter. PLL: depende de una placa aún no definida |
-| Canales | Mono, duplicado en L y R | Estéreo: hay un parlante por cara y duplica la carga de CPU y de flash | -->
-
----
-
-## 5. Análisis
-
-### 5.1 Frecuencia de muestreo real
-
-$$
-DIV = \mathrm{round}\left(\frac{FCIA\_FPGA}{32 \cdot FS}\right),
-\qquad
-FS_{REAL} = \frac{FCIA\_FPGA}{32 \cdot DIV}
-$$
-
-| Placa [4] | `FCIA_FPGA` | DIV | $FS_{REAL}$ |
-|---|---|---|---|
-| Colorlight 5A-75E | 25 MHz | 18 | 43 402.8 Hz |
-| Tang Nano 20K | 27 MHz | 19 | 44 407.9 Hz |
-| Tang Primer 25K | 50 MHz | 35 | 44 642.9 Hz |
-
-Si el audio se preparara a 44.1 kHz y se reprodujera a 43 402.8 Hz, sonaría $1200 \log_2(43\,402.8/44\,100) = -27.6$ cents más grave. Por eso se convierte directamente a $FS_{REAL}$ (§2): el divisor entero no añade jitter y el tono queda exacto.
-
-<!--### 5.2 FIFO
-
-- **Autonomía:** $1024 / FS_{REAL} = 23.6$ ms. A 60 cuadros/s el juego consume 723 muestras por cuadro, así que quedan 301 de margen.
-- **Recarga mínima:** $FS_{REAL}/1024 \approx 42$ Hz. Si el juego cae por debajo, hay underflow.
-- **Memoria:** 1024 × 8 bits = 8 kbit, menos de un bloque de BRAM.
-- **Lectura de la flash:** 43.4 kB/s, unos 24 s de audio por MiB.-->
-
-### 5.2 Resolución y salida
-
-- **Resolución:** con 8 bits, $SQNR = 6.02N + 1.76 = 49.9$ dB [5]. Alcanza para el estilo retro de la consola, aunque en pasajes suaves se nota algo de ruido. Subir a 16 bits solo exige cambiar el formato del audio y el registro `DATA`, y duplica el tamaño.
-- **Por qué se duplica la muestra:** el módulo reproduce (L+R)/2. Si se envía $s$ en ambos canales, sale $s$. Si R fuera 0, saldría $s/2$, es decir, 6 dB menos.
-
----
-
-## 6. Diagramas
-
-### Diagrama de flujo 
-
-<p align="center"><img src="cores/i2s/diagramas/i2s_flujo.png" alt="Diagrama de flujo I2S"></p>
-
-<p align="center"><img src="diagramas/flujo_1_general.drawio.png" alt="Diagrama de flujo I2S"></p>
-
-
-### Diagrama de cajas
-
-<p align="center"><img src="diagramas/i2s_contexto.png" alt="Diagrama de cajas I2S"></p>
-
-<p align="center"><img src="diagramas/bloques_1_sistema.drawio.png" alt="Diagrama de flujo I2S"></p>
-
-
-
-
-
----
-
-## 7. Dependencias
-
-| Tema | Estado |
-|---|---|
-| Flash (grupo D) | Caja negra. Requisito: 43.4 kB/s de lectura sostenida y espacio para el audio (§2) |
-| Placa y `FCIA_FPGA` | Por definir. Solo cambia `DIV` |
-| Pines físicos y número de instancias (una por cara) | Por definir con integración |
-
-## 8. Estructura del repositorio
-
-Sigue la plantilla del curso (`2026_1/template`) [3].
-
-```text
-I2S_tx.v/
-├── README.md                    # este documento
-├── .github/ISSUE_TEMPLATE/      # formulario de tareas
-├── planificacion/               # uso de GitHub Projects y tareas
-├── diagramas/                   # contexto del periférico en la consola
-├── docs/                        # protocolo y formato WAV
-├── I2S_sonidos/                 # audio original (WAV)
-├── cores/i2s/
-│   ├── diagramas/               # flujo, bloques y estados (.png y .pdf)
-│   ├── rtl/                     # *.v, *_TB.v, *_sim.gtkw, Makefile, *.svg
-│   └── firmware/                # driver: i2s.h, i2s.c
-└── firmware/                    # programas de prueba e integración
+# Carga en Flash interna (persistente tras reinicio)
+openFPGALoader -b tangprimer25k -f build/SOC.fs
 ```
 
 ---
 
-## Referencias
+## 6. Procedimiento de verificación y salida esperada
 
-1. NXP Semiconductors, *UM11732: I2S bus specification*, Rev. 3.0, 2022. https://www.nxp.com/docs/en/user-manual/UM11732.pdf
-2. Analog Devices (Maxim), *MAX98357A/MAX98357B*, hoja de datos. https://www.analog.com/media/en/technical-documentation/data-sheets/MAX98357A-MAX98357B.pdf
-3. C. Camargo, *Proyecto PBL — Videojuego en FPGA (Digital 1)*, 2026-1. https://github.com/cicamargoba/digital_UN/tree/main/2026_1
-4. C. Camargo, `test_peripherals/rtl/SOC.v`: frecuencias de reloj por placa. https://github.com/cicamargoba/digital_UN/tree/main/basic_circuits/test_peripherals
-5. W. Kester, *MT-001: Taking the Mystery out of the Infamous Formula "SNR = 6.02N + 1.76 dB"*, Analog Devices. https://www.analog.com/media/en/training-seminars/tutorials/MT-001.pdf
-6. P. Kabal, *Audio File Format Specifications: WAVE*, McGill University. https://www.mmsp.ece.mcgill.ca/Documents/AudioFormats/WAVE/WAVE.html
+### 6.1 Verificación en simulación
+1. Ejecutar `make sim` y `make sim_post_syn` en `cores/i2s/rtl/`.
+2. **Salida esperada:**
+   - En terminal: todos los casos de prueba del `perip_i2s_TB.v` terminan en `PASS` / sin errores de comparación contra `i2s_rx_model.v`.
+   - En GTKWave: `bclk` oscila a $32 \cdot F_{S,\text{REAL}}$, `lrclk` cambia un ciclo antes del MSB de cada canal (slots 15 y 31), y `sd` transmite los 8 bits de la muestra invertida (bit 7) en la parte alta de cada slot de 16 bits, seguidos de 8 ceros, duplicada en ambos canales.
+
+### 6.2 Verificación en hardware (Placa + MAX98357A + Parlante)
+1. Conectar el módulo **MAX98357A**: `BCLK`, `LRC`, `DIN` a los pines asignados, `VIN` a `3.3V` o `5V`, `GND` a tierra común con la FPGA, y el parlante a las salidas `+/-`.
+2. Compilar y cargar el programa de prueba `firmware/i2s_test/` (o `firmware/dds_demo/` / `firmware/probar_sonidos/`).
+3. Abrir monitor serial UART (`115200 8N1`):
+   ```bash
+   picocom -b 115200 /dev/ttyUSB0
+   ```
+4. **Salida esperada:**
+   - **Audio:** se escucha claramente el tono de prueba / secuencia de sonidos sin cortes ni saturación.
+   - **Consola UART:** `[COMPLETAR: pegar 3-5 líneas de la salida esperada de i2s_test/main.c]`.
+
+---
+
+## 7. Reporte de síntesis y evidencia en hardware
+
+### 7.1 Reporte de síntesis (`perip_i2s.v`)
+
+| FPGA / Herramienta | LUTs | Flip-Flops | BRAM | Frecuencia máxima ($F_{\max}$) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Colorlight 5A-75E** (Yosys + nextpnr-ecp5) | `[COMPLETAR]` | `[COMPLETAR]` | `[COMPLETAR]` | `[COMPLETAR] MHz` |
+| **Tang Primer 25K** (Gowin / Himbaechel) | *Pendiente integración* | *Pendiente* | *Pendiente* | *Pendiente* |
+
+### 7.2 Evidencia en hardware
+- Registro y captura de pruebas en placa física (Colorlight 5A-75E): ver [`planificacion/verificacion_hardware.md`](planificacion/verificacion_hardware.md) y [`planificacion/verificacion_hardware.png`](planificacion/verificacion_hardware.png).
+
+---
+
+## 8. Funciones para el juego (`cores/i2s/firmware/hal_sonido.h`)
+
+El grupo de desarrollo del juego interactúa únicamente con la capa HAL (`hal_sonido.h` / `audio.h`) sin manipular registros CSR directamente:
+
+- **Inicialización:** inicialización del periférico y limpieza de la FIFO al arrancar la consola.
+- **Reproducción de música de fondo (bucle):** iniciar, cambiar o detener la pista de fondo sin bloquear el bucle principal del juego.
+- **Disparo de efectos de sonido (eventos):** reproducir efectos cortos (colisiones, disparos, PONG, intros) desde la Flash.
+- **Servicio periódico en el bucle del juego:** función de actualización no bloqueante que alimenta la FIFO cuando hay espacio disponible (`!FIFO_FULL`).
+
+> `[COMPLETAR: Insertar aquí las firmas exactas de las funciones públicas definidas en cores/i2s/firmware/hal_sonido.h]`
+
+---
+
+## 9. Dependencias, configuraciones especiales y errores conocidos
+
+- **Cambio de reloj al migrar a Tang Primer 25K (50 MHz):** Es obligatorio actualizar el parámetro `DIV` de `18` (25 MHz) a **`35`** (50 MHz) al instanciar `perip_i2s` en `SOC.v`. Si se deja `DIV = 18` a 50 MHz, el audio sonará al doble de velocidad y una octava más agudo.
+- **Dependencia con el módulo de Flash (Grupo D):** La reproducción de música y efectos pregrabados (`I2S_Sonidos_8bits/`) requiere una lectura sostenida mínima de **~44.6 kB/s** (a 50 MHz) y ~10.5 MB de espacio si se incluye el catálogo completo (los efectos solos ocupan ~0.37 MB). Para pruebas independientes sin Flash del Grupo D, usar `integracion/colorlight_5a75e/rtl/flash_stub_grupoD.v` o el programa `firmware/dds_demo/`.
+- **Parada segura del MAX98357A:** El transmisor solo detiene `BCLK` al completar una trama entera de 32 slots; nunca se debe detener `LRCLK` mientras `BCLK` siga activo o el amplificador entrará en estado indefinido.
+- **Error común — Permisos USB en Linux:** Si `openFPGALoader` falla por permisos, ejecutar con `sudo` o configurar las reglas `udev` del programador.
+- **Error común — `MCLK` no requerido:** El MAX98357A no usa señal `MCLK`; no es necesario asignar ni rutear un cuarto pin de reloj.
