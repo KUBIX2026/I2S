@@ -50,7 +50,7 @@ for (;;) {                            /* lazo del juego, >= 43 veces por segundo
   - Las direcciones de ese archivo **no son múltiplos de 4**. La femtoRV32 corre los bytes de un `sw` según `mem_addr[1:0]` (`femtorv32_quark_un_irq.v`, líneas 344–347), así que una escritura en `DIR_INI` (0x09) llega dañada.
   - En la simulación del SoC, `0x00100008` llegó al módulo como `0x08100808`.
   - Además, GCC parte en accesos de un byte un acceso de 32 bits a una dirección desalineada.
-- **Mientras el grupo D decide:** se usan sus direcciones multiplicadas por 4, con la macro `FLASH_OFF(a)`. Si el grupo D define otro mapa, solo cambia esa macro. La propuesta está en [`planificacion/issues_propuestos.md`](../../../planificacion/issues_propuestos.md).
+- **Mientras el grupo D decide:** se usan sus direcciones multiplicadas por 4, con la macro `FLASH_OFF(a)`. Si el grupo D define otro mapa, solo cambia esa macro. La propuesta está en el issue #10 de este repositorio.
 - **Orden de bytes:** el primer byte leído llega en `DATO[31:24]`, y en el último paquete de *m* bytes en `DATO_LAST[8m−1:8m−8]`, como dice la nota de la Hoja 3.
 - **Protección extra:** si el módulo entrega más bytes de los pedidos, `flash_leer` termina con `FLASH_FALLA` antes de escribir el byte sobrante.
 
