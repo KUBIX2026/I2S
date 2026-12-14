@@ -17,7 +17,9 @@
 //   ctrl_i2s     FSM de Moore                 (ctrl_i2s.v)
 //   salidas registradas y mux_dout            (procesos, aqui)
 //
-// Mapa de registros (base 0x0047_0000, cs8):
+// Mapa de registros. La base la fija el decodificador del SoC y aqui solo
+// llega addr[3:0]: 0x0047_0000 (cs8) en integracion/colorlight_5a75e y
+// 0x0046_0000 (cs[6]) en la consola KUBIX.
 //   0x0 CONTROL R/W  [0] EN   [1] FLUSH (pulso)   [2] CLR_ERR (pulso)
 //   0x4 STATUS  R    [10:0] LEVEL  [16] EMPTY  [17] FULL  [18] UNDERFLOW
 //                    [19] OVERFLOW [20] RUN
@@ -25,7 +27,8 @@
 //   0xC CLKDIV  R/W  [15:0] DIV  (se ignora con RUN = 1 o con DIV < DIV_MIN)
 //
 //   f_BCLK = FCIA_FPGA / DIV,  FS_REAL = FCIA_FPGA / (32 * DIV)
-//   25 MHz y DIV = 18  ->  f_BCLK = 1.3889 MHz, FS_REAL = 43 402.8 Hz
+//   25 MHz y DIV = 18  ->  f_BCLK = 1.3889 MHz, FS_REAL = 43 402.8 Hz (Colorlight)
+//   27 MHz y DIV = 53  ->  f_BCLK = 509.43 kHz, FS_REAL = 15 919.8 Hz (KUBIX)
 //
 // Valores iniciales: los mismos del reset, para que el periferico arranque
 // bien aunque el SoC no genere rst al configurar la FPGA.

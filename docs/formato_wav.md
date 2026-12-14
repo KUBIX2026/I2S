@@ -321,8 +321,10 @@ Si el tamaño del slot del transmisor es mayor que la resolución del audio ($W 
 
 ## Diagrama de flujo 
 
+El transmisor de `perip_i2s` es la parte (b) de este diagrama: carga la muestra (o silencio si la FIFO está vacía), invierte el bit 7 y la envía MSB primero en L y en R.
+
 <p align="center">
-  <img src="../cores/i2s/diagramas/i2s_flujo.png">
+  <img src="../cores/i2s/diagramas/D_F_Hardaware.drawio.png">
 </p>
 
 

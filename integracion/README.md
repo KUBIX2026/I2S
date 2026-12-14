@@ -3,10 +3,11 @@
 | Directorio | Contenido |
 |---|---|
 | [`colorlight_5a75e/`](colorlight_5a75e/README.md) | SoC de prueba del Equipo I en la Colorlight 5A-75E: femtoRV32 + BRAM + UART + `perip_i2s` + sustituto de la flash. Compila, programa y simula todo con `make` |
+| [`tang_nano_9k/`](tang_nano_9k/README.md) | Cómo quedó `perip_i2s` en la consola KUBIX (Tang Nano 9K, repo general): instancia, dirección `0x0046_0000`, pines, `DIV = 53`, recursos y pruebas |
 
 ## Cómo se conecta `perip_i2s` en el SoC compartido de la consola
 
-El periférico usa el contrato de puertos del curso y la ventana `0x470000–0x47FFFF` (`cs8`) del mapa de memoria de `2026_1/README.md`. En el `SOC.v` compartido hacen falta cuatro cambios.
+El periférico usa el contrato de puertos del curso y la ventana `0x470000–0x47FFFF` (`cs8`) del mapa de memoria de `2026_1/README.md`. En el `SOC.v` compartido hacen falta cuatro cambios. En KUBIX quedó en `0x460000` (`cs[6]`), con `FCIA_FPGA` = 27 MHz: ver [`tang_nano_9k/`](tang_nano_9k/README.md).
 
 **1. Instancia** (los nombres de señales son los de `test_peripherals/rtl/SOC.v`):
 
@@ -44,6 +45,6 @@ perip_i2s #(
 
 `audio_service()` lee la flash con `flash_leer()` (Hoja 3 b), que usa los registros de `spi_flash_ctrl` del grupo D. Antes de integrar hay que acordar con ellos:
 
-1. **Direcciones alineadas a 4 bytes.** Con las direcciones actuales de su `REGISTROS.md` (0x07, 0x09, 0x11, ...), la femtoRV32 daña las escrituras (ver [`issues_propuestos.md`](../planificacion/issues_propuestos.md)). Mientras tanto se usan esas direcciones ×4 (macro `FLASH_OFF` en `flash.h`).
+1. **Direcciones alineadas a 4 bytes.** Con las direcciones actuales de su `REGISTROS.md` (0x07, 0x09, 0x11, ...), la femtoRV32 daña las escrituras (issue #10 de este repositorio). Mientras tanto se usan esas direcciones ×4 (macro `FLASH_OFF` en `flash.h`).
 2. **Ancho de `addr`.** Con ×4 el registro más alto (`BORRAR_CHIP`, 0x30 → 0xC0) necesita `addr[7:0]`.
 3. **Región de audio.** `AUDIO_BASE = 0x100000` y `AUDIO_TAM = 0x300000` en la flash de 4 MiB de la Colorlight. En otra placa solo cambian esas dos constantes (`audio.h` y `mkaudio.py --base --tam`).
