@@ -19,6 +19,9 @@
 #   make wave                  GTKWave con <TARGET>_sim.gtkw
 #   make lint | synth | pnr | figuras | clean
 #
+#   make synth FAMILIA=gowin   recursos en la Tang Nano 9K (GW1NR-9, KUBIX);
+#                              por defecto FAMILIA=ecp5 (Colorlight 5A-75E)
+#
 # GTKWave se abre solo si hay pantalla. Para no abrirlo: make sim GTKWAVE=true
 # Herramientas: iverilog, yosys (o yowasp-yosys: make ... YOSYS=yowasp-yosys),
 # netlistsvg (npm install -g netlistsvg), gtkwave; verilator y nextpnr-ecp5
@@ -56,6 +59,24 @@ NETLISTSVG ?= netlistsvg
 VERILATOR  ?= verilator
 NEXTPNR    ?= nextpnr-ecp5
 PYTHON     ?= python3
+
+# --------------------------------------------------------------- familia de FPGA
+# El RTL es el mismo para las dos placas; solo cambian la sintesis y el pnr.
+#   ecp5  : Colorlight 5A-75E (LFE5U-25F-6BG256C), integracion/colorlight_5a75e
+#   gowin : Tang Nano 9K (GW1NR-LV9QN88PC6/I5), consola KUBIX (repo general)
+# Con Gowin hace falta Yosys reciente (yowasp-yosys 0.71 o el de OSS CAD Suite):
+# Yosys 0.33 (Ubuntu 24.04) no lleva la FIFO a un bloque DPX9B sino a 128
+# RAM16SDP4 de LUT.
+FAMILIA ?= ecp5
+ifeq ($(FAMILIA),gowin)
+    SYNTH_CMD = synth_gowin
+    CELDAS    = (LUT[1-4]|MUX2_LUT|ALU|DFF|DPX9B|SDPB|RAM16|IBUF|OBUF)
+else ifeq ($(FAMILIA),ecp5)
+    SYNTH_CMD = synth_ecp5
+    CELDAS    = (LUT4|TRELLIS_FF|CCU2C|DP16KD|PFUMX|L6MUX21)
+else
+    $(error FAMILIA debe ser ecp5 o gowin)
+endif
 
 # GTKWave con $(1) si hay pantalla; si no, solo avisa (servidor o CI)
 abrir_gtkwave = @if [ -n "$$DISPLAY$$WAYLAND_DISPLAY" ]; then $(GTKWAVE) $(1); \
@@ -97,6 +118,10 @@ wave:
 	$(GTKWAVE) $(TARGET)_sim.gtkw
 
 # --------------------------------------------------------------- make sim_post_syn
+# Siempre con ECP5, aunque se pida FAMILIA=gowin: en la libreria de Yosys para
+# Gowin (cells_xtra_gw1n.v) el DPX9B de la FIFO es una caja negra, sin
+# comportamiento que simular. Como el RTL es el mismo, la prueba sobre la
+# netlist del ECP5 vale para los dos.
 # La misma receta del curso: synth_ecp5 escribe $(TARGET)_synth.v (registro en
 # synth.log) y se simula con los modelos de celdas de ./lattice_sim, copiados
 # de digital_UN/basic_circuits/Verilog/lattice_sim. Por eso no depende de
@@ -131,13 +156,23 @@ lint:
 	$(VERILATOR) --lint-only -Wall -Wno-DECLFILENAME --top-module $(TARGET) $(OBJS)
 
 synth:
-	$(YOSYS) -q -l synth.log -p "synth_ecp5 -top $(TARGET) -json $(TARGET).json; tee -o $(TARGET)_stat.txt stat" $(OBJS)
-	@grep -E '(LUT4|TRELLIS_FF|CCU2C|DP16KD|PFUMX|L6MUX21)' $(TARGET)_stat.txt
+	$(YOSYS) -q -l synth.log -p "$(SYNTH_CMD) -top $(TARGET) -json $(TARGET).json; tee -o $(TARGET)_stat.txt stat" $(OBJS)
+	@grep -E '$(CELDAS)' $(TARGET)_stat.txt
 
+# pnr del nucleo solo: con ECP5 los 76 pines del bus quedan sin asignar
+# (--lpf-allow-unconstrained). nextpnr-himbaechel (Gowin) no tiene esa opcion y
+# exige asignar cada pin, asi que en la Tang Nano el pnr se hace con el SoC
+# completo de KUBIX (make -C rtl NANO9K.synth en el repo general).
+ifeq ($(FAMILIA),gowin)
+pnr:
+	@echo "pnr: en Gowin cada pin debe ir en el .cst; el nucleo solo tiene 76 pines de bus."
+	@echo "     El place and route se hace con el SoC de KUBIX: ver integracion/tang_nano_9k/README.md"
+else
 pnr: synth
 	$(NEXTPNR) --25k --package CABGA256 --speed 6 --json $(TARGET).json \
 	  --lpf-allow-unconstrained --freq 25 --timing-allow-fail --log $(TARGET)_pnr.log > /dev/null 2>&1
 	@grep -E 'Max frequency|DP16KD|TRELLIS_COMB|TRELLIS_FF|TRELLIS_IO' $(TARGET)_pnr.log | tail -6
+endif
 
 figuras: sim_perip_i2s
 	$(PYTHON) ../../../tools/vcd_plot.py perip_i2s_TB.vcd figuras
