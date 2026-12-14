@@ -219,17 +219,13 @@ Si el audio se preparara a 44.1 kHz y se reprodujera a 43 402.8 Hz, sonaría $12
 
 ### Diagrama de flujo 
 
-<p align="center"><img src="cores/i2s/diagramas/i2s_flujo.png" alt="Diagrama de flujo I2S"></p>
-
 <p align="center"><img src="diagramas/flujo_1_general.drawio.png" alt="Diagrama de flujo I2S"></p>
-
+[Diagrama de flujo general, de cajas y de memoria](diagramas)
 
 ### Diagrama de cajas
 
-<p align="center"><img src="diagramas/i2s_contexto.png" alt="Diagrama de cajas I2S"></p>
-
 <p align="center"><img src="diagramas/bloques_1_sistema.drawio.png" alt="Diagrama de flujo I2S"></p>
-
+[Diadgramas de flujo y de estado](cores\i2s\diagramas)
 
 
 
@@ -252,15 +248,15 @@ Sigue la plantilla del curso (`2026_1/template`) [3].
 I2S_tx.v/
 ├── README.md                    # este documento
 ├── .github/ISSUE_TEMPLATE/      # formulario de tareas
-├── planificacion/               # uso de GitHub Projects y tareas
-├── diagramas/                   # contexto del periférico en la consola
-├── docs/                        # protocolo y formato WAV
-├── I2S_sonidos/                 # audio original (WAV)
-├── cores/i2s/
+├── [planificacion](planificacion)             # uso de GitHub Projects y tareas
+├── [diagramas](diagramas)                  # contexto del periférico en la consola
+├── [docs](docs)                        # protocolo y formato WAV
+├── [I2S_sonidos](I2S_sonidos)                 # audio original (WAV)
+├── [cores/i2s](cores\i2s)
 │   ├── diagramas/               # flujo, bloques y estados (.png y .pdf)
 │   ├── rtl/                     # *.v, *_TB.v, *_sim.gtkw, Makefile, *.svg
 │   └── firmware/                # driver: i2s.h, i2s.c
-└── firmware/                    # programas de prueba e integración
+└── [firmware](firmware)                    # programas de prueba e integración
 ```
 
 ---
